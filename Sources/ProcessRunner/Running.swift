@@ -490,7 +490,7 @@ public struct Running: ~Copyable, Sendable {
     flushStandardOutputAndErrors()
     // looked for once: at a signal that comes after this look a program of the work's is asked to end by the handler,
     // where it is in the handler's list by then, and by this start, below, where it is not
-    try refuseAStartOfTheWorksAfterASignal(of: words, atASignal)
+    try refuseAStartOfTheWorksAfterASignal(of: words, atASignal: atASignal)
     let isOfTheCleanup = atASignal == .runsAsCleanup
     let started: pid_t
     let slot: Int

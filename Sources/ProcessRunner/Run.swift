@@ -96,7 +96,9 @@ private func whereItsWordsAre(input: String, output: OutputDestination, errors: 
 /// `input` is the path of the file that the program reads, as at `run`: without it the program reads nothing.
 ///
 /// What runs on after the program's end, and what is ended past `bound`: see `Running.wait(stoppingAfter:)`. Of a program ended so
-/// `output` and `errors` are what it had printed by its end, in the time that it had to end too.
+/// `output` and `errors` are what it had printed by its end, in the time that it had to end too. What may still run of it is in
+/// `end`, as `Stop.mayStillRun`, and nothing is thrown for it, as of a program that `Running.end()` ended: print the end, or read
+/// that.
 ///
 /// `outputUpTo` is how many bytes the output may have, and as many the errors, each of the two by itself, as both are held in
 /// this process's memory. A program that prints more is ended as one past its time is, and the call is refused, as a part is

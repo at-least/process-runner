@@ -890,8 +890,12 @@ public struct Running: ~Copyable, Sendable {
   /// unwritten may be lost then. So it is also where the processes cannot be read (`MayStillRun.NotKnown`): the program is ended at once
   /// then, as one let go of is.
   ///
-  /// What a look of this call found, and is still there once that was killed, is said by `mayStillRun` as what `end()` could not end,
-  /// where it still runs as this is over: also where no later look names it, as what had led to it has ended.
+  /// What a look of this call found, and is still there once that was killed, is said as what `end()` could not end is, where it
+  /// still runs as this is over: also where no later look names it, as what had led to it has ended.
+  ///
+  /// What may still run is said in one of the two places that `end()` names, and who has to know of it reads both. Of a program
+  /// that this call ended it is in the end, as `Stop.mayStillRun`, and nothing is thrown for it: print the end, or read that. It
+  /// is thrown of a program that had ended by itself, before this call or while it ran, whose end has no place for it.
   ///
   /// `isEndedFirst` chooses among the processes by their numbers, each with all it started: where the one that passes on
   /// what another prints was itself started in a group of its own, by a program between, it is to be left out, and is
@@ -965,8 +969,13 @@ public struct Running: ~Copyable, Sendable {
   /// of its own is asked to end, and killed once that time is over.
   ///
   /// Its end is its own where it had ended by itself before, and else `.stoppedByThisProcess`, with nil as `after`. It does not
-  /// throw for a signal, but as `end()` does for a program that had ended by itself where something of what it left may still
-  /// run. That is so here too where the program is the work's, a signal to this process came before this call, and the
+  /// throw for a signal.
+  ///
+  /// What may still run is said in one of the two places that `end()` names, and who has to know of it reads both. Of a program
+  /// that this call ended it is in the end, as `Stop.mayStillRun`, and nothing is thrown for it: print the end, or read that. It
+  /// is thrown, as `end()` throws it, of a program that had ended by itself, whose end has no place for it.
+  ///
+  /// It is thrown so here too where the program is the work's, a signal to this process came before this call, and the
   /// processes could not be read, now or as that came: what the program had started in groups of its own by then is not known.
   /// As there, an end of its own does not say that a process which it had left in its group was killed.
   ///

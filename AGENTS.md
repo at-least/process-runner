@@ -41,6 +41,9 @@ Each was asked for or looked at, and has the reason beside it. It is not raised 
   `isOfAStartWhoseProgramRan`) where a caller knows better than the library what follows from it.
   `endThatIsNotTheCause` is no cause and so no `end`: a caller takes an `.exited` in `end` for the program's answer, which it is not
   where what the program printed is not given.
+- That the compiler has a caller read `Stop.mayStillRun`. A case of its own in `End` would compile in each `if case
+  .stoppedByThisProcess` and each `default:`, and would make those miss the stop itself; a second value in the case is not asked
+  for by `case .stoppedByThisProcess:`; and a throw takes the end and the output from a caller that goes by them.
 - A field of `Refused` that says whether the program was started: what the wait of `Running` throws is of one that was, and
   what `Running(…)` throws is of one that was not. The one case in which a refused start does not mean that nothing ran has a value,
   `isOfAStartWhoseProgramRan`. A caller of `run`, `attempt`, `attemptInBytes`, `attemptInOneLog` or `answer` that has to know of

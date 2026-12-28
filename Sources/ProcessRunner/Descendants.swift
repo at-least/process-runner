@@ -15,7 +15,7 @@ func otherGroups(
   var next = [(pid: pid, isChosen: false)]
   var met = NumbersMet(from: pid)
   while let parent = next.popLast() {
-    for child in children[parent.pid] ?? [] where met.isNew(child.pid) {
+    for child in children[parent.pid] ?? [] where met.insert(child.pid) {
       let isChosen = parent.isChosen || isChosen(child.pid)
       next.append((child.pid, isChosen))
       if isChosen { chosen.insert(child.group) } else { spared.insert(child.group) }
@@ -32,7 +32,7 @@ func processes(startedBy pid: pid_t, among rows: [ProcessRow]) -> [ProcessRow] {
   var met = NumbersMet(from: pid)
   var next = [pid]
   while !next.isEmpty {
-    let started = next.flatMap { children[$0] ?? [] }.filter { met.isNew($0.pid) }
+    let started = next.flatMap { children[$0] ?? [] }.filter { met.insert($0.pid) }
     found += started
     next = started.map(\.pid)
   }
@@ -47,8 +47,8 @@ private struct NumbersMet {
 
   init(from first: pid_t) { met = [first] }
 
-  /// True the first time that it is asked of a number, but of the one that the walk began from.
-  mutating func isNew(_ pid: pid_t) -> Bool { met.insert(pid).inserted }
+  /// Puts the number in. True where it was not there yet, as the one that the walk began from is from the start.
+  mutating func insert(_ pid: pid_t) -> Bool { met.insert(pid).inserted }
 }
 
 /// What the program `pid` had started and what those had, as `before` was read as a signal came. None where `pid` was another

@@ -198,17 +198,15 @@ extension FileOfAStart {
     case EISDIR,
       ENOENT where path.isOfAFolderAsItsLinksName:
       return "that path is one of a folder, not of a file: \(another)"
+    #if os(Linux)
+      // no file is to be written there, and no folder to be made
+      case ENOENT where withWhatItsLinksName(path).isNoNameOfADescriptor:
+        return "no descriptor has such a name: \(inTheCodeOfThisCall) \(another)"
+    #endif
     case ENOENT where use == .input:
       return "no file is at that path: write it before this start, \(orInTheCall)"
     case ENOENT:
-      let named = withWhatItsLinksName(path)
-      #if os(Linux)
-        // no folder is to be made there
-        if named.isNoNameOfADescriptor {
-          return "no descriptor has such a name: \(inTheCodeOfThisCall) \(another)"
-        }
-      #endif
-      let toMake = named.folder
+      let toMake = withWhatItsLinksName(path).folder
       return
         "a folder of that path, or of the one it links to, is not there: make it before this start, as by mkdir -p "
         + "\(quotedForAShell(toMake)), \(orInTheCall)"

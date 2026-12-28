@@ -226,48 +226,38 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
 #endif
 
 #if os(Linux)
-  /// Linux has no such file, where macOS opens /dev/fd/00 as 0.
-  @Test func aNameThatIsOfNoDescriptorIsToldAsAFileThatIsNotThere() throws {
+  /// No file is to be written in that folder, nor a folder made there. Linux has no such file, where macOS opens
+  /// /dev/fd/00 as 0.
+  @Test func aPathByANameThatIsOfNoDescriptorIsRefusedWithTheMendInTheCall() throws {
     try inFolder { folder in
-      let names = "\(folder)/names.txt"
+      let (names, link) = ("\(folder)/names.txt", "\(folder)/link")
       try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
-      func notOpened(_ path: String, as use: String) -> String {
-        "cannot start sort or open \(path): No such file or directory: it is the file of its \(use) that cannot be opened: "
+      try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "/dev/fd/-1")
+      func notOpened(_ program: String, _ path: String, as use: String) -> String {
+        "cannot start \(program) or open \(path): No such file or directory: it is the file of its \(use) that cannot be opened: "
       }
-      for input in ["/dev/fd/-1", "/proc/self/fd/+1"] {
+      func said(_ program: String, _ path: String, as use: String) -> String {
+        notOpened(program, path, as: use)
+          + "no descriptor has such a name: in the code of this call, give \(use): another file"
+      }
+      for path in ["/dev/fd/-1", "/proc/self/fd/+1", "/dev/fd/01", link] {
         #expect(
-          refusal { _ = try Running(["sort"], input: input, output: nowhere, errors: nowhere) }
-            == notOpened(input, as: "input")
-            + "no file is at that path: write it before this start, or, in the code of this call, give input: another file"
-        )
+          refusal { _ = try Running(["sort"], input: path, output: nowhere, errors: nowhere) }
+            == said("sort", path, as: "input"))
+        #expect(
+          refusal { try run(["true"], output: .file(path), errors: nowhere) }
+            == said("true", path, as: "output"))
+        #expect(
+          refusal { try run(["true"], output: nowhere, errors: .file(path)) }
+            == said("true", path, as: "errors"))
       }
       let refused = try #require(
         refusal {
           _ = try Running(["sort"], input: names, output: nowhere, errors: .file("/dev/fd/00"))
         })
-      #expect(refused.hasPrefix(notOpened("/dev/fd/00", as: "errors")), "\(refused)")
+      #expect(refused.hasPrefix(notOpened("sort", "/dev/fd/00", as: "errors")), "\(refused)")
       let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
       #expect(textOfNames == "b\na\n")
-    }
-  }
-
-  /// mkdir can make no such file, so it is not told to make a folder.
-  @Test func anOutputByANameThatIsOfNoDescriptorIsRefusedWithTheMendInTheCall() throws {
-    try inFolder { folder in
-      let link = "\(folder)/link"
-      try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "/dev/fd/-1")
-      func said(_ path: String, as use: String) -> String {
-        "cannot start true or open \(path): No such file or directory: it is the file of its \(use) that cannot be opened: "
-          + "no descriptor has such a name: in the code of this call, give \(use): another file"
-      }
-      for path in ["/dev/fd/-1", "/proc/self/fd/+1", "/dev/fd/01", link] {
-        #expect(
-          refusal { try run(["true"], output: .file(path), errors: nowhere) }
-            == said(path, as: "output"))
-        #expect(
-          refusal { try run(["true"], output: nowhere, errors: .file(path)) }
-            == said(path, as: "errors"))
-      }
     }
   }
 

@@ -1,4 +1,5 @@
 import Foundation
+import SayingWhatIsThrown
 import SharedByTheTests
 import Testing
 
@@ -109,30 +110,28 @@ func aTextOfWhichThereIsLessThanAtTheProgramsEndIsNotGiven(printed: String) thro
 /// This process has closed its input, whose number the file gets first, and may have no other. In a process of its own, as it changes both.
 @Test func aFileThatCannotBeMovedFromTheNumberOfAClosedInputIsRefusedAsNoneIsLeftToOpen() async {
   await #expect(processExitsWith: .success) {
-    try sayingWhatIsThrown(
-      by: { Issue.record($0) },
-      in: {
-        let path = FileManager.default.temporaryDirectory.appending(
-          path: "process-runner-tests-\(UUID().uuidString)"
-        ).path
-        defer { try? FileManager.default.removeItem(atPath: path) }
-        let own = dup(0)
-        let refused = try LimitOfThisProcess.ofOpenFiles.whileLowered(to: 3) {
-          close(0)
-          defer { dup2(own, 0) }
-          return #expect(throws: FileNotRead.self) {
-            try PrintedFile(making: path, for: [.output], bound: programOutputBound)
-          }
+    try sayingWhatIsThrown {
+      let path = FileManager.default.temporaryDirectory.appending(
+        path: "process-runner-tests-\(UUID().uuidString)"
+      ).path
+      defer { try? FileManager.default.removeItem(atPath: path) }
+      let own = dup(0)
+      let refused = try LimitOfThisProcess.ofOpenFiles.whileLowered(to: 3) {
+        close(0)
+        defer { dup2(own, 0) }
+        return #expect(throws: FileNotRead.self) {
+          try PrintedFile(making: path, for: [.output], bound: programOutputBound)
         }
-        #expect(refused?.error == EMFILE)
-        #expect(
-          RefusedStart(
-            words: ["tool"], program: "", folder: nil, steps: [], error: try #require(refused).error
-          ).refusal(toOpen: FileOfAStart(use: .output, path: path, isOfThisLibrary: true))
-            .description
-            == "cannot start tool: Too many open files: no file is left to open. Close files that this process holds open, or raise its "
-            + "limit of open files (ulimit -n), before this start")
-      })
+      }
+      #expect(refused?.error == EMFILE)
+      #expect(
+        RefusedStart(
+          words: ["tool"], program: "", folder: nil, steps: [], error: try #require(refused).error
+        ).refusal(toOpen: FileOfAStart(use: .output, path: path, isOfThisLibrary: true))
+          .description
+          == "cannot start tool: Too many open files: no file is left to open. Close files that this process holds open, or raise its "
+          + "limit of open files (ulimit -n), before this start")
+    }
   }
 }
 
@@ -409,43 +408,39 @@ private func havingAFileOfTextAsItsOwn(_ descriptor: Int32, _ work: () throws ->
 /// The program has another file by that name than this process, whose own output holds text: /dev/null, which its output goes to.
 @Test func aFileNamedByItsDescriptorIsNotTakenForOneThatWasNotEmptied() async {
   await #expect(processExitsWith: .success) {
-    try sayingWhatIsThrown(
-      by: { Issue.record($0) },
-      in: {
-        var refused = ""
-        try havingAFileOfTextAsItsOwn(1) {
-          refused = refusalWithEPERM(output: .file("/dev/null"), errors: .file("/dev/stdout"))
-        }
-        #expect(
-          refused
-            == "cannot start tool: Operation not permitted: \(causeNotKnown)/dev/null and /dev/stdout may be emptied and "
-            + "written, and \(manual)")
-      })
+    try sayingWhatIsThrown {
+      var refused = ""
+      try havingAFileOfTextAsItsOwn(1) {
+        refused = refusalWithEPERM(output: .file("/dev/null"), errors: .file("/dev/stdout"))
+      }
+      #expect(
+        refused
+          == "cannot start tool: Operation not permitted: \(causeNotKnown)/dev/null and /dev/stdout may be emptied and "
+          + "written, and \(manual)")
+    }
   }
 }
 
 /// The program has this process's own output, and so the very file that holds text. macOS empties none by such a name.
 @Test func aFileOfThisProcessNamedByItsDescriptorIsNamedWhereItWasNotEmptied() async {
   await #expect(processExitsWith: .success) {
-    try sayingWhatIsThrown(
-      by: { Issue.record($0) },
-      in: {
-        var refused = ""
-        try havingAFileOfTextAsItsOwn(1) {
-          refused = refusalWithEPERM(output: .ofThisProcess, errors: .file("/dev/stdout"))
-        }
-        #if canImport(Darwin)
-          let wanted =
-            "cannot start tool: Operation not permitted: \(causeNotKnown)/dev/stdout may be emptied and written, and "
-            + manual
-        #else
-          let wanted =
-            refusalOfOneOfTwoCauses("/dev/stdout", as: "errors")
-            + ". Where these commands are run, /dev/stdout names another file than in the program: give them the path of the file that the "
-            + "program has there"
-        #endif
-        #expect(refused == wanted)
-      })
+    try sayingWhatIsThrown {
+      var refused = ""
+      try havingAFileOfTextAsItsOwn(1) {
+        refused = refusalWithEPERM(output: .ofThisProcess, errors: .file("/dev/stdout"))
+      }
+      #if canImport(Darwin)
+        let wanted =
+          "cannot start tool: Operation not permitted: \(causeNotKnown)/dev/stdout may be emptied and written, and "
+          + manual
+      #else
+        let wanted =
+          refusalOfOneOfTwoCauses("/dev/stdout", as: "errors")
+          + ". Where these commands are run, /dev/stdout names another file than in the program: give them the path of the file that the "
+          + "program has there"
+      #endif
+      #expect(refused == wanted)
+    }
   }
 }
 
@@ -455,18 +450,16 @@ private func havingAFileOfTextAsItsOwn(_ descriptor: Int32, _ work: () throws ->
   @Test func aLookAfterAStartRefusedWithEPERMComesPastAnOutputThatIsAFileInThisProcessAlone() async
   {
     await #expect(processExitsWith: .success) {
-      try sayingWhatIsThrown(
-        by: { Issue.record($0) },
-        in: {
-          let errors = FileManager.default.temporaryDirectory.appending(
-            path: "process-runner-tests-\(UUID().uuidString)"
-          ).path
-          defer { try? FileManager.default.removeItem(atPath: errors) }
-          try havingAFileOfTextAsItsOwn(0) {
-            _ = refusalWithEPERM(output: .file("/dev/stdin"), errors: .file(errors))
-          }
-          #expect(FileManager.default.fileExists(atPath: errors))
-        })
+      try sayingWhatIsThrown {
+        let errors = FileManager.default.temporaryDirectory.appending(
+          path: "process-runner-tests-\(UUID().uuidString)"
+        ).path
+        defer { try? FileManager.default.removeItem(atPath: errors) }
+        try havingAFileOfTextAsItsOwn(0) {
+          _ = refusalWithEPERM(output: .file("/dev/stdin"), errors: .file(errors))
+        }
+        #expect(FileManager.default.fileExists(atPath: errors))
+      }
     }
   }
 #endif
@@ -563,19 +556,17 @@ private func havingAFileOfTextAsItsOwn(_ descriptor: Int32, _ work: () throws ->
 /// process has a folder with a path: so this one runs in a folder that was removed.
 @Test func aPathThatBeginsWithAHyphenIsGivenToAnInterpreterAfterDotSlash() async {
   await #expect(processExitsWith: .success) {
-    try sayingWhatIsThrown(
-      by: { Issue.record($0) },
-      in: {
-        try inFolderThatWasRemoved {
-          let said = RefusedStart(
-            words: ["-folder/text"], program: "-folder/text", folder: nil, steps: [], error: ENOEXEC
-          ).refusal().description
-          #expect(
-            said.contains(
-              "or give the interpreter as the first word and ./-folder/text as the second."),
-            "\(said)")
-        }
-      })
+    try sayingWhatIsThrown {
+      try inFolderThatWasRemoved {
+        let said = RefusedStart(
+          words: ["-folder/text"], program: "-folder/text", folder: nil, steps: [], error: ENOEXEC
+        ).refusal().description
+        #expect(
+          said.contains(
+            "or give the interpreter as the first word and ./-folder/text as the second."),
+          "\(said)")
+      }
+    }
   }
 }
 
@@ -584,41 +575,39 @@ private func havingAFileOfTextAsItsOwn(_ descriptor: Int32, _ work: () throws ->
   /// TMPDIR says. In a process of its own, whose temporary folder and whose folder it is.
   @Test func theCommandsOfATemporaryFolderThatIsNotFromTheRootSayWhereTheyAreRun() async {
     await #expect(processExitsWith: .success) {
-      try sayingWhatIsThrown(
-        by: { Issue.record($0) },
-        in: {
-          // set once a test's own folder is made, which is made in the temporary folder
-          func texts() -> [String] {
-            unsafe setenv("TMPDIR", "of the tool", 1)
-            defer { unsafe unsetenv("TMPDIR") }
-            return [
-              lookAtTheTemporaryFolder(),
-              NotReadBack(
-                "printed", FileNotRead(error: EIO), printedBy: ["tool"], whichEndedWith: .exited(0),
-                end: nil
-              ).description,
-            ]
+      try sayingWhatIsThrown {
+        // set once a test's own folder is made, which is made in the temporary folder
+        func texts() -> [String] {
+          unsafe setenv("TMPDIR", "of the tool", 1)
+          defer { unsafe unsetenv("TMPDIR") }
+          return [
+            lookAtTheTemporaryFolder(),
+            NotReadBack(
+              "printed", FileNotRead(error: EIO), printedBy: ["tool"], whichEndedWith: .exited(0),
+              end: nil
+            ).description,
+          ]
+        }
+        try inFolder { folder in
+          try #require(FileManager.default.changeCurrentDirectoryPath(folder))
+          let fromRoot = "'\(FileManager.default.currentDirectoryPath)/of the tool'"
+          for said in texts() {
+            #expect(said.contains(" \(fromRoot)"), "\(said)")
+            #expect(!said.contains("is read in the folder"), "\(said)")
           }
-          try inFolder { folder in
-            try #require(FileManager.default.changeCurrentDirectoryPath(folder))
-            let fromRoot = "'\(FileManager.default.currentDirectoryPath)/of the tool'"
-            for said in texts() {
-              #expect(said.contains(" \(fromRoot)"), "\(said)")
-              #expect(!said.contains("is read in the folder"), "\(said)")
-            }
+        }
+        try inFolderThatWasRemoved {
+          for said in texts() {
+            #expect(said.contains(" 'of the tool'"), "\(said)")
+            #expect(
+              said.hasSuffix(
+                ". The path of the tool is read in the folder that this process runs in, of which the system gives no "
+                  + "path: run these commands in that folder, once each folder above it may be entered"
+              ),
+              "\(said)")
           }
-          try inFolderThatWasRemoved {
-            for said in texts() {
-              #expect(said.contains(" 'of the tool'"), "\(said)")
-              #expect(
-                said.hasSuffix(
-                  ". The path of the tool is read in the folder that this process runs in, of which the system gives no "
-                    + "path: run these commands in that folder, once each folder above it may be entered"
-                ),
-                "\(said)")
-            }
-          }
-        })
+        }
+      }
     }
   }
 #endif

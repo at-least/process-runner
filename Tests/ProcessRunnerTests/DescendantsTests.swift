@@ -1,5 +1,6 @@
 import Foundation
 import ProcessTable
+import SayingWhatIsThrown
 import SharedByTheTests
 import Testing
 
@@ -150,20 +151,18 @@ private func leading(_ pid: Int32, startedBy parent: Int32) -> ProcessRow {
 /// In a process of its own, which the system ends where a walk goes round: it would take all the memory there is.
 @Test func aWalkFromParentToChildComesToEachNumberOnceWhereTheRowsHoldACycle() async {
   await #expect(processExitsWith: .success) {
-    try sayingWhatIsThrown(
-      by: { Issue.record($0) },
-      in: {
-        _ = try LimitOfThisProcess.ofSecondsOfTheProcessor.lower(to: 10)
-        for (what, rows) in looksThatHoldACycle {
-          #expect(processes(startedBy: 10, among: rows).map(\.pid) == [11, 12], "\(what)")
-          #expect(otherGroups(startedBy: 10, among: rows) == [11, 12], "\(what)")
-          #expect(
-            otherGroups(startedBy: 10, among: rows, where: { $0 == 12 }) == [12], "\(what)")
-          #expect(
-            groupsLeft(of: [leading(11, startedBy: 10)], to: rows).subtracting([10]) == [11, 12],
-            "\(what)")
-        }
-      })
+    try sayingWhatIsThrown {
+      _ = try LimitOfThisProcess.ofSecondsOfTheProcessor.lower(to: 10)
+      for (what, rows) in looksThatHoldACycle {
+        #expect(processes(startedBy: 10, among: rows).map(\.pid) == [11, 12], "\(what)")
+        #expect(otherGroups(startedBy: 10, among: rows) == [11, 12], "\(what)")
+        #expect(
+          otherGroups(startedBy: 10, among: rows, where: { $0 == 12 }) == [12], "\(what)")
+        #expect(
+          groupsLeft(of: [leading(11, startedBy: 10)], to: rows).subtracting([10]) == [11, 12],
+          "\(what)")
+      }
+    }
   }
 }
 

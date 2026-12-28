@@ -1,5 +1,6 @@
 import Foundation
 import ProcessRunner
+import SayingWhatIsThrown
 import SharedByTheTests
 import Testing
 
@@ -1212,24 +1213,22 @@ private func givenByEachOfTheFive(
 /// This process's own input is a file that holds a text, which the program is not given.
 @Test func eachCallThatNamesNoInputHasItsProgramReadNothing() async {
   await #expect(processExitsWith: .success) {
-    try sayingWhatIsThrown(
-      by: { Issue.record($0) },
-      in: {
-        try inFolder { folder in
-          let (own, output) = ("\(folder)/own", "\(folder)/output")
-          try Data("of this process".utf8).write(to: URL(fileURLWithPath: own))
-          dup2(unsafe open(own, O_RDONLY), 0)
-          try run(["cat"], output: .file(output), errors: .ofThisProcess)
-          let byRun = try String(contentsOfFile: output, encoding: .utf8)
-          #expect(byRun == "")
-          for call in CallThatGivesText.allCases {
-            let given = try call.texts(of: ["cat"])
-            #expect(given.joined() == "", "\(call)")
-          }
-          let ofItsOwn = try answer(["cat"], input: own)
-          #expect(ofItsOwn == "of this process")
+    try sayingWhatIsThrown {
+      try inFolder { folder in
+        let (own, output) = ("\(folder)/own", "\(folder)/output")
+        try Data("of this process".utf8).write(to: URL(fileURLWithPath: own))
+        dup2(unsafe open(own, O_RDONLY), 0)
+        try run(["cat"], output: .file(output), errors: .ofThisProcess)
+        let byRun = try String(contentsOfFile: output, encoding: .utf8)
+        #expect(byRun == "")
+        for call in CallThatGivesText.allCases {
+          let given = try call.texts(of: ["cat"])
+          #expect(given.joined() == "", "\(call)")
         }
-      })
+        let ofItsOwn = try answer(["cat"], input: own)
+        #expect(ofItsOwn == "of this process")
+      }
+    }
   }
 }
 
@@ -1426,39 +1425,37 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   /// In a process of its own, as one that another test makes meanwhile would have the file open too.
   @Test func aProgramWhoseFileThisProcessHoldsOpenForWritingIsRefusedWithTheCauseAndTheFix() async {
     await #expect(processExitsWith: .success) {
-      try sayingWhatIsThrown(
-        by: { Issue.record($0) },
-        in: {
-          try inFolder { folder in
-            let tool = try scriptWrittenByAProgram(in: folder)
-            let held = unsafe open(tool, O_WRONLY)
-            try #require(held != -1)
-            let onThePath = ProgramEnvironment.ofThisProcess(adding: ["PATH": folder])
-            let found = #expect(throws: Refused.self) {
-              try run(
-                ["tool"], environment: onThePath, output: .ofThisProcess, errors: .ofThisProcess)
-            }
-            #expect(
-              found?.description
-                == "cannot start tool: Text file busy: \(causesOfABusyFile(at: quoted(tool)))")
-            // the system reads the path in the folder the program starts in, and who runs fuser is in another
-            let inItsFolder = #expect(throws: Refused.self) {
-              try run(["./tool"], in: folder, output: .ofThisProcess, errors: .ofThisProcess)
-            }
-            #expect(
-              inItsFolder?.description
-                == "cannot start ./tool in \(folder): Text file busy: \(causesOfABusyFile(at: quoted("\(folder)/./tool")))"
-            )
-            // its output goes into a file of the library's own, of which its caller knows nothing
-            let attempted = #expect(throws: Refused.self) {
-              try attempt(["tool"], environment: onThePath)
-            }
-            #expect(attempted?.description == found?.description)
-            close(held)
+      try sayingWhatIsThrown {
+        try inFolder { folder in
+          let tool = try scriptWrittenByAProgram(in: folder)
+          let held = unsafe open(tool, O_WRONLY)
+          try #require(held != -1)
+          let onThePath = ProgramEnvironment.ofThisProcess(adding: ["PATH": folder])
+          let found = #expect(throws: Refused.self) {
             try run(
               ["tool"], environment: onThePath, output: .ofThisProcess, errors: .ofThisProcess)
           }
-        })
+          #expect(
+            found?.description
+              == "cannot start tool: Text file busy: \(causesOfABusyFile(at: quoted(tool)))")
+          // the system reads the path in the folder the program starts in, and who runs fuser is in another
+          let inItsFolder = #expect(throws: Refused.self) {
+            try run(["./tool"], in: folder, output: .ofThisProcess, errors: .ofThisProcess)
+          }
+          #expect(
+            inItsFolder?.description
+              == "cannot start ./tool in \(folder): Text file busy: \(causesOfABusyFile(at: quoted("\(folder)/./tool")))"
+          )
+          // its output goes into a file of the library's own, of which its caller knows nothing
+          let attempted = #expect(throws: Refused.self) {
+            try attempt(["tool"], environment: onThePath)
+          }
+          #expect(attempted?.description == found?.description)
+          close(held)
+          try run(
+            ["tool"], environment: onThePath, output: .ofThisProcess, errors: .ofThisProcess)
+        }
+      }
     }
   }
 
@@ -1491,31 +1488,29 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   /// above.
   @Test func aProgramWhoseFileAProcessMadeMeanwhileHoldsOpenIsRefusedUntilThatHasEnded() async {
     await #expect(processExitsWith: .success) {
-      try sayingWhatIsThrown(
-        by: { Issue.record($0) },
-        in: {
-          try inFolder { folder in
-            let tool = try scriptWrittenByAProgram(in: folder)
-            let held = unsafe open(tool, O_WRONLY)
-            try #require(held != -1)
-            let argv = unsafe [strdup("sleep"), strdup("\(secondsThatAProgramRuns)"), nil]
-            defer { for unsafe word in unsafe argv { unsafe free(word) } }
-            var holder = pid_t()
-            let status = unsafe posix_spawn(
-              &holder, try programOnPath("sleep"), nil, nil, argv, nil)
-            close(held)
-            try #require(status == 0)
-            let refused = #expect(throws: Refused.self) {
-              try run([tool], output: .ofThisProcess, errors: .ofThisProcess)
-            }
-            #expect(
-              refused?.description
-                == "cannot start \(tool): Text file busy: \(causesOfABusyFile(at: quoted(tool)))")
-            kill(holder, SIGKILL)
-            #expect(waitpid(holder, nil, 0) == holder)
+      try sayingWhatIsThrown {
+        try inFolder { folder in
+          let tool = try scriptWrittenByAProgram(in: folder)
+          let held = unsafe open(tool, O_WRONLY)
+          try #require(held != -1)
+          let argv = unsafe [strdup("sleep"), strdup("\(secondsThatAProgramRuns)"), nil]
+          defer { for unsafe word in unsafe argv { unsafe free(word) } }
+          var holder = pid_t()
+          let status = unsafe posix_spawn(
+            &holder, try programOnPath("sleep"), nil, nil, argv, nil)
+          close(held)
+          try #require(status == 0)
+          let refused = #expect(throws: Refused.self) {
             try run([tool], output: .ofThisProcess, errors: .ofThisProcess)
           }
-        })
+          #expect(
+            refused?.description
+              == "cannot start \(tool): Text file busy: \(causesOfABusyFile(at: quoted(tool)))")
+          kill(holder, SIGKILL)
+          #expect(waitpid(holder, nil, 0) == holder)
+          try run([tool], output: .ofThisProcess, errors: .ofThisProcess)
+        }
+      }
     }
   }
 
@@ -1549,44 +1544,42 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   /// one that the path is read in.
   @Test func thePathInACommandOfARefusalIsReadAsOneWordByAShell() async {
     await #expect(processExitsWith: .success) {
-      try sayingWhatIsThrown(
-        by: { Issue.record($0) },
-        in: {
-          try inFolder { folder in
-            let apart = "\(folder)/it's here"
-            try FileManager.default.createDirectory(
-              atPath: apart, withIntermediateDirectories: false)
-            for name in ["sleep", "true"] {
-              try run(
-                ["cp", try programOnPath(name), "\(apart)/\(name)"], output: .ofThisProcess,
-                errors: .ofThisProcess)
-            }
-            let program = try Running(
-              ["\(apart)/sleep", "\(secondsThatAProgramRuns)"], output: nowhere, errors: nowhere)
-            try #require(FileManager.default.changeCurrentDirectoryPath(apart))
-            let here = FileManager.default.currentDirectoryPath
-            let refused = #expect(throws: Refused.self) {
-              try run(["./true"], output: .file("sleep"), errors: .file("log"))
-            }
-            #expect(
-              refused?.description
-                == "cannot start ./true or open sleep: Text file busy: "
-                + programThatRuns(asIts: "output", asAShellReadsIt: quoted("\(here)/sleep")))
-            let answered = try answer(["sh", "-c", "echo \(quoted("\(here)/sleep"))"])
-            #expect(answered == "\(here)/sleep")
-            let endByNow = try program.howItEnded()
-            #expect(endByNow == nil)
-            let held = unsafe open("true", O_WRONLY)
-            try #require(held != -1)
-            let ofTheProgram = #expect(throws: Refused.self) {
-              try run(["./true"], output: .file("log"), errors: .file("log"))
-            }
-            #expect(
-              ofTheProgram?.description
-                == "cannot start ./true: Text file busy: \(causesOfABusyFile(at: quoted("\(here)/./true")))"
-            )
+      try sayingWhatIsThrown {
+        try inFolder { folder in
+          let apart = "\(folder)/it's here"
+          try FileManager.default.createDirectory(
+            atPath: apart, withIntermediateDirectories: false)
+          for name in ["sleep", "true"] {
+            try run(
+              ["cp", try programOnPath(name), "\(apart)/\(name)"], output: .ofThisProcess,
+              errors: .ofThisProcess)
           }
-        })
+          let program = try Running(
+            ["\(apart)/sleep", "\(secondsThatAProgramRuns)"], output: nowhere, errors: nowhere)
+          try #require(FileManager.default.changeCurrentDirectoryPath(apart))
+          let here = FileManager.default.currentDirectoryPath
+          let refused = #expect(throws: Refused.self) {
+            try run(["./true"], output: .file("sleep"), errors: .file("log"))
+          }
+          #expect(
+            refused?.description
+              == "cannot start ./true or open sleep: Text file busy: "
+              + programThatRuns(asIts: "output", asAShellReadsIt: quoted("\(here)/sleep")))
+          let answered = try answer(["sh", "-c", "echo \(quoted("\(here)/sleep"))"])
+          #expect(answered == "\(here)/sleep")
+          let endByNow = try program.howItEnded()
+          #expect(endByNow == nil)
+          let held = unsafe open("true", O_WRONLY)
+          try #require(held != -1)
+          let ofTheProgram = #expect(throws: Refused.self) {
+            try run(["./true"], output: .file("log"), errors: .file("log"))
+          }
+          #expect(
+            ofTheProgram?.description
+              == "cannot start ./true: Text file busy: \(causesOfABusyFile(at: quoted("\(here)/./true")))"
+          )
+        }
+      }
     }
   }
 
@@ -2559,17 +2552,15 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: CallThatGivesText) 
 /// In a process of its own, as its variables are those of each start of the tests beside it.
 @Test func aVariableThatThisProcessSetsOrUnsetsBetweenTwoStartsIsSoInTheSecond() async {
   await #expect(processExitsWith: .success) {
-    try sayingWhatIsThrown(
-      by: { Issue.record($0) },
-      in: {
-        let words = ["sh", "-c", #"echo "${OF_THE_TESTS-not set}""#]
-        let before = try answer(words)
-        unsafe setenv("OF_THE_TESTS", "set", 1)
-        let onceSet = try answer(words)
-        unsafe unsetenv("OF_THE_TESTS")
-        let onceUnset = try answer(words)
-        #expect([before, onceSet, onceUnset] == ["not set", "set", "not set"])
-      })
+    try sayingWhatIsThrown {
+      let words = ["sh", "-c", #"echo "${OF_THE_TESTS-not set}""#]
+      let before = try answer(words)
+      unsafe setenv("OF_THE_TESTS", "set", 1)
+      let onceSet = try answer(words)
+      unsafe unsetenv("OF_THE_TESTS")
+      let onceUnset = try answer(words)
+      #expect([before, onceSet, onceUnset] == ["not set", "set", "not set"])
+    }
   }
 }
 
@@ -2585,15 +2576,13 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: CallThatGivesText) 
   /// In a process of its own, as every test that starts a program changes this one's score meanwhile.
   @Test func aProcessKeepsItsOwnScore() async {
     await #expect(processExitsWith: .success) {
-      try sayingWhatIsThrown(
-        by: { Issue.record($0) },
-        in: {
-          let file = URL(fileURLWithPath: "/proc/self/oom_score_adj")
-          try Data("500".utf8).write(to: file)
-          _ = try attempt(["true"])
-          let own = try String(contentsOf: file, encoding: .utf8)
-          try #require(own == "500\n")
-        })
+      try sayingWhatIsThrown {
+        let file = URL(fileURLWithPath: "/proc/self/oom_score_adj")
+        try Data("500".utf8).write(to: file)
+        _ = try attempt(["true"])
+        let own = try String(contentsOf: file, encoding: .utf8)
+        try #require(own == "500\n")
+      }
     }
   }
 
@@ -2855,40 +2844,38 @@ func aProgramNamedWithoutAPathIsRefusedWhereTheVariablesItStartsWithHoldNoPATH(
 /// In a process of its own, as every test that starts a program looks for it on this one's PATH meanwhile.
 @Test func aProgramLookedForInAProcessWithNoPATHIsRefusedUnlessThePATHIsGiven() async {
   await #expect(processExitsWith: .success) {
-    try sayingWhatIsThrown(
-      by: { Issue.record($0) },
-      in: {
-        unsafe unsetenv("PATH")
-        let itHasNone =
-          "this process has no PATH, so there is none to look for sh on: start this process with one, as "
-          + "PATH=/usr/local/bin:/usr/bin:/bin; or, in the code of this call, add one by environment: .ofThisProcess(adding: "
-          + "[\"PATH\": \"/usr/local/bin:/usr/bin:/bin\"]), or name the program by its path from the root"
-        let itIsGivenNone =
-          "the variables it starts with hold no PATH to look for sh on: add one, as \"PATH\": \"/usr/local/bin:/usr/bin:/bin\" in "
-          + "environment: .only([…]) or .ofThisProcess(adding: […]), and do not name it in leavingOut:, or name the program by its "
-          + "path from the root"
-        // whose call says that it is to have none is told of the call
-        for (environment, wanted) in [
-          (ProgramEnvironment.ofThisProcess(), itHasNone),
-          (.ofThisProcess(adding: ["A": "1"], leavingOut: ["HOME"]), itHasNone),
-          (.ofThisProcess(leavingOut: ["PATH"]), itIsGivenNone),
-          (.ofThisProcess(adding: ["PATH": "/bin"], leavingOut: ["PATH"]), itIsGivenNone),
-          (.only(["A": "1"]), itIsGivenNone),
-        ] {
-          let refused = #expect(throws: Refused.self) {
-            try programOnPath("sh", environment: environment)
-          }
-          #expect(refused?.notOnThePath == nil)
-          #expect(refused?.description == wanted)
-          #expect(
-            refusal { try run(["sh"], environment: environment, output: nowhere, errors: nowhere) }
-              == "cannot start sh: \(wanted)")
+    try sayingWhatIsThrown {
+      unsafe unsetenv("PATH")
+      let itHasNone =
+        "this process has no PATH, so there is none to look for sh on: start this process with one, as "
+        + "PATH=/usr/local/bin:/usr/bin:/bin; or, in the code of this call, add one by environment: .ofThisProcess(adding: "
+        + "[\"PATH\": \"/usr/local/bin:/usr/bin:/bin\"]), or name the program by its path from the root"
+      let itIsGivenNone =
+        "the variables it starts with hold no PATH to look for sh on: add one, as \"PATH\": \"/usr/local/bin:/usr/bin:/bin\" in "
+        + "environment: .only([…]) or .ofThisProcess(adding: […]), and do not name it in leavingOut:, or name the program by its "
+        + "path from the root"
+      // whose call says that it is to have none is told of the call
+      for (environment, wanted) in [
+        (ProgramEnvironment.ofThisProcess(), itHasNone),
+        (.ofThisProcess(adding: ["A": "1"], leavingOut: ["HOME"]), itHasNone),
+        (.ofThisProcess(leavingOut: ["PATH"]), itIsGivenNone),
+        (.ofThisProcess(adding: ["PATH": "/bin"], leavingOut: ["PATH"]), itIsGivenNone),
+        (.only(["A": "1"]), itIsGivenNone),
+      ] {
+        let refused = #expect(throws: Refused.self) {
+          try programOnPath("sh", environment: environment)
         }
-        let onThePathGiven = try programOnPath("sh", environment: .only(["PATH": "/bin"]))
-        #expect(onThePathGiven == "/bin/sh")
-        let byItsPath = try programOnPath("/bin/sh")
-        #expect(byItsPath == "/bin/sh")
-      })
+        #expect(refused?.notOnThePath == nil)
+        #expect(refused?.description == wanted)
+        #expect(
+          refusal { try run(["sh"], environment: environment, output: nowhere, errors: nowhere) }
+            == "cannot start sh: \(wanted)")
+      }
+      let onThePathGiven = try programOnPath("sh", environment: .only(["PATH": "/bin"]))
+      #expect(onThePathGiven == "/bin/sh")
+      let byItsPath = try programOnPath("/bin/sh")
+      #expect(byItsPath == "/bin/sh")
+    }
   }
 }
 
@@ -3584,29 +3571,27 @@ private let runningInAGroupOfItsOwn =
   /// A caller that says both compares them, to say the cause once. In a process of its own, whose limit of open files is lowered.
   @Test func theCauseThatProcessesIsRefusedForEqualsThatOfAStopAtTheSameMoment() async {
     await #expect(processExitsWith: .success) {
-      try sayingWhatIsThrown(
-        by: { Issue.record($0) },
-        in: {
-          let (thrown, end) = try withNoFileLeft(
-            namesTheProcessesAndEnds: Running(
-              ["sleep", "\(secondsThatAProgramRuns)"], output: nowhere, errors: nowhere))
-          let refused = try #require(thrown, "processes() was to throw with no file left to open")
-          guard case .stoppedByThisProcess(let stop)? = end else {
-            Issue.record(
-              "end() was to give the stop of the program, and gave \(end.map { "\($0)" } ?? "none")"
-            )
-            return
-          }
-          let why = try #require(refused.whyItsProcessesCannotBeNamed)
-          #expect(why == stop.mayStillRun?.notKnown)
-          #expect(why.why == "no file was left to open")
-          #expect(why.when == .atThisCall)
-          #expect(why.mend != nil)
-          #expect(refused.mayStillRun == nil)
-          #expect(refused.end == nil)
-          let reworded = refused.replacingDescription(with: "its processes are not known")
-          #expect(reworded.whyItsProcessesCannotBeNamed == why)
-        })
+      try sayingWhatIsThrown {
+        let (thrown, end) = try withNoFileLeft(
+          namesTheProcessesAndEnds: Running(
+            ["sleep", "\(secondsThatAProgramRuns)"], output: nowhere, errors: nowhere))
+        let refused = try #require(thrown, "processes() was to throw with no file left to open")
+        guard case .stoppedByThisProcess(let stop)? = end else {
+          Issue.record(
+            "end() was to give the stop of the program, and gave \(end.map { "\($0)" } ?? "none")"
+          )
+          return
+        }
+        let why = try #require(refused.whyItsProcessesCannotBeNamed)
+        #expect(why == stop.mayStillRun?.notKnown)
+        #expect(why.why == "no file was left to open")
+        #expect(why.when == .atThisCall)
+        #expect(why.mend != nil)
+        #expect(refused.mayStillRun == nil)
+        #expect(refused.end == nil)
+        let reworded = refused.replacingDescription(with: "its processes are not known")
+        #expect(reworded.whyItsProcessesCannotBeNamed == why)
+      }
     }
   }
 
@@ -3731,13 +3716,11 @@ private let runningInAGroupOfItsOwn =
   /// Another thread of this process may open something of its own meanwhile, which has that number then.
   @Test func theFileOfAProgramIsNotTheInputOfAProcessThatHasClosedItsOwn() async {
     await #expect(processExitsWith: .success) {
-      try sayingWhatIsThrown(
-        by: { Issue.record($0) },
-        in: {
-          close(0)
-          let found = try attempt(["sh", "-c", "readlink /proc/$PPID/fd/0; :"])
-          #expect(!found.output.contains("/process-runner-"), "\(found.output)")
-        })
+      try sayingWhatIsThrown {
+        close(0)
+        let found = try attempt(["sh", "-c", "readlink /proc/$PPID/fd/0; :"])
+        #expect(!found.output.contains("/process-runner-"), "\(found.output)")
+      }
     }
   }
 

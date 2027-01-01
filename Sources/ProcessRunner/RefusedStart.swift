@@ -198,11 +198,9 @@ extension FileOfAStart {
     case EISDIR,
       ENOENT where path.isOfAFolderAsItsLinksName:
       return "that path is one of a folder, not of a file: \(another)"
-    #if os(Linux)
-      // no file is to be written there, and no folder to be made
-      case ENOENT where withWhatItsLinksName(path).isNoNameOfADescriptor:
-        return "no descriptor has such a name: \(inTheCodeOfThisCall) \(another)"
-    #endif
+    // no file is to be written there, and no folder to be made
+    case ENOENT where withWhatItsLinksName(path).isNoNameOfADescriptor:
+      return "no descriptor has such a name: \(inTheCodeOfThisCall) \(another)"
     case ENOENT where use == .input:
       return "no file is at that path: write it before this start, \(orInTheCall)"
     case ENOENT:
@@ -245,19 +243,23 @@ extension String {
 
   /// What stands behind the folder that has a file for each descriptor. Nil for a path that is not below that.
   private var nameInAFolderOfDescriptors: String? {
-    ["/dev/fd/", "/proc/self/fd/"].first { bytesBegin(with: $0) }
+    #if os(Linux)
+      let folders = ["/dev/fd/", "/proc/self/fd/"]
+    #else
+      // macOS has no /proc
+      let folders = ["/dev/fd/"]
+    #endif
+    return folders.first { bytesBegin(with: $0) }
       .map { String(decoding: utf8.dropFirst($0.utf8.count), as: UTF8.self) }
   }
 
-  #if os(Linux)
-    /// Whether it is a name in that folder itself that no descriptor has.
-    fileprivate var isNoNameOfADescriptor: Bool {
-      guard let name = nameInAFolderOfDescriptors, !name.utf8.contains(UInt8(ascii: "/")) else {
-        return false
-      }
-      return name.numberOfADescriptor == nil
+  /// Whether it is a name in that folder itself that no descriptor has.
+  fileprivate var isNoNameOfADescriptor: Bool {
+    guard let name = nameInAFolderOfDescriptors, !name.utf8.contains(UInt8(ascii: "/")) else {
+      return false
     }
-  #endif
+    return name.numberOfADescriptor == nil
+  }
 
   /// Of a name in the folder that has a file for each descriptor. Nil where the system has no file of that name: with a sign on neither,
   /// and on Linux for digits that begin with 0 and are more than that. macOS opens "01" as 1.

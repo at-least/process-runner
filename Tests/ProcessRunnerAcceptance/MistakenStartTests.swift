@@ -220,42 +220,52 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
   }
 #endif
 
+/// Names below /dev/fd/ that no descriptor has, and one that does so for the errors of a start beside an input that it must not
+/// empty. macOS has no /proc, and opens /dev/fd/01 as 1 and /dev/fd/00 as 0, which Linux does not.
 #if os(Linux)
-  /// No file is to be written in that folder, nor a folder made there. Linux has no such file, where macOS opens
-  /// /dev/fd/00 as 0.
-  @Test func aPathByANameThatIsOfNoDescriptorIsRefusedWithTheMendInTheCall() throws {
-    try inFolder { folder in
-      let (names, link) = ("\(folder)/names.txt", "\(folder)/link")
-      try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
-      try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "/dev/fd/-1")
-      func notOpened(_ program: String, _ path: String, as use: String) -> String {
-        "cannot start \(program) or open \(path): No such file or directory: it is the file of its \(use) that cannot be opened: "
-      }
-      func said(_ program: String, _ path: String, as use: String) -> String {
-        notOpened(program, path, as: use)
-          + "no descriptor has such a name: in the code of this call, give \(use): another file"
-      }
-      for path in ["/dev/fd/-1", "/proc/self/fd/+1", "/dev/fd/01", link] {
-        #expect(
-          refusal { _ = try Running(["sort"], input: path, output: nowhere, errors: nowhere) }
-            == said("sort", path, as: "input"))
-        #expect(
-          refusal { try run(["true"], output: .file(path), errors: nowhere) }
-            == said("true", path, as: "output"))
-        #expect(
-          refusal { try run(["true"], output: nowhere, errors: .file(path)) }
-            == said("true", path, as: "errors"))
-      }
-      let refused = try #require(
-        refusal {
-          _ = try Running(["sort"], input: names, output: nowhere, errors: .file("/dev/fd/00"))
-        })
-      #expect(refused.hasPrefix(notOpened("sort", "/dev/fd/00", as: "errors")), "\(refused)")
-      let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
-      #expect(textOfNames == "b\na\n")
-    }
-  }
+  private let namesOfNoDescriptorOnLinuxAlone = ["/proc/self/fd/+1", "/dev/fd/01"]
+  private let nameOfNoDescriptorBesideAnInput = "/dev/fd/00"
+#else
+  private let namesOfNoDescriptorOnLinuxAlone: [String] = []
+  private let nameOfNoDescriptorBesideAnInput = "/dev/fd/-1"
+#endif
 
+/// No file is to be written in that folder, nor a folder made there.
+@Test func aPathByANameThatIsOfNoDescriptorIsRefusedWithTheMendInTheCall() throws {
+  try inFolder { folder in
+    let (names, link) = ("\(folder)/names.txt", "\(folder)/link")
+    try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
+    try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "/dev/fd/-1")
+    func notOpened(_ program: String, _ path: String, as use: String) -> String {
+      "cannot start \(program) or open \(path): No such file or directory: it is the file of its \(use) that cannot be opened: "
+    }
+    func said(_ program: String, _ path: String, as use: String) -> String {
+      notOpened(program, path, as: use)
+        + "no descriptor has such a name: in the code of this call, give \(use): another file"
+    }
+    for path in ["/dev/fd/-1", "/dev/fd/+1", link] + namesOfNoDescriptorOnLinuxAlone {
+      #expect(
+        refusal { _ = try Running(["sort"], input: path, output: nowhere, errors: nowhere) }
+          == said("sort", path, as: "input"))
+      #expect(
+        refusal { try run(["true"], output: .file(path), errors: nowhere) }
+          == said("true", path, as: "output"))
+      #expect(
+        refusal { try run(["true"], output: nowhere, errors: .file(path)) }
+          == said("true", path, as: "errors"))
+    }
+    let path = nameOfNoDescriptorBesideAnInput
+    let refused = try #require(
+      refusal {
+        _ = try Running(["sort"], input: names, output: nowhere, errors: .file(path))
+      })
+    #expect(refused.hasPrefix(notOpened("sort", path, as: "errors")), "\(refused)")
+    let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
+    #expect(textOfNames == "b\na\n")
+  }
+}
+
+#if os(Linux)
   /// Its link is another name to the system, and the same text to Swift. A Mac's file system holds no two such names.
   @Test func aLinkWhoseNameDiffersFromTheInputsByItsBytesAloneIsNamedInTheRefusal() throws {
     try inFolder { folder in

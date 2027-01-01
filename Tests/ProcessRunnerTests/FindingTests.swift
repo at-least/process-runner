@@ -281,10 +281,10 @@ func aPathIsOneWordOfAShellAsARefusalShowsIt(path: String) throws {
   let names = [
     "\(held)", "0\(held)", "00\(held)", "+\(held)", "-\(held)", "-1", "\(held) ", "\(held)a", "",
   ]
-  #if os(Linux)
-    let folders = ["/dev/fd/", "/proc/self/fd/"]
-  #else
-    let folders = ["/dev/fd/"]
+  // macOS has no /proc, so that it opens nothing by the second
+  let folders = ["/dev/fd/", "/proc/self/fd/"]
+  #if canImport(Darwin)
+    #expect("/proc/self/fd/0".descriptorItNames == nil)
   #endif
   for path in folders.flatMap({ folder in names.map { folder + $0 } }) {
     let opened = unsafe open(path, O_RDWR | O_CLOEXEC)
